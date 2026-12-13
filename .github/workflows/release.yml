@@ -116,6 +116,30 @@ jobs:
           fi
           echo "SQLCipher field mNativeHandle present in the release dex"
 
+      # Google Sign-In: the googleid AAR ships no consumer keep rules, so R8
+      # renamed CredentialManager/GetGoogleIdOption/GoogleIdTokenCredential
+      # (and removed their Builders) — tapping "Continue with Google" crashed
+      # before LoginScreen's try/catch could run. Keep rules live in
+      # app/proguard-rules.pro; this refuses to publish if they regress.
+      - name: Verify Google Sign-In survives R8
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          DEXDUMP="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/dexdump"
+          rm -rf /tmp/apkcheck-google && mkdir -p /tmp/apkcheck-google
+          unzip -o -q "$APK" -d /tmp/apkcheck-google
+          for cls in "Landroidx/credentials/CredentialManager;" "Lcom/google/android/libraries/identity/googleid/GetGoogleIdOption;" "Lcom/google/android/libraries/identity/googleid/GoogleIdTokenCredential;"; do
+            found=0
+            for d in /tmp/apkcheck-google/classes*.dex; do
+              if "$DEXDUMP" -d "$d" 2>/dev/null | grep -q "Class descriptor.*'$cls'"; then found=1; fi
+            done
+            if [ "$found" != "1" ]; then
+              echo "::error::$cls is missing/renamed in the release dex; Google Sign-In will crash on tap"
+              exit 1
+            fi
+          done
+          echo "Google Sign-In classes present at their real names in the release dex"
+
       - name: Locate artifacts
         id: artifacts
         run: |

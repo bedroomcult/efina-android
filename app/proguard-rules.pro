@@ -43,6 +43,21 @@
 # Keep Compose
 -keep class androidx.compose.** { *; }
 
+# Google Sign-In / Credential Manager (androidx.credentials + googleid).
+# ponytail: the googleid AAR ships no consumer keep rules, so R8 renames
+# GetGoogleIdOption/GoogleIdTokenCredential (and removes their Builders).
+# Renamed/removed classes crash on tap before LoginScreen's try/catch runs
+# (NoClassDefFoundError from CredentialManager.create / Builder references).
+# Upgrade path: drop these if a future googleid release ships consumer rules;
+# verify by rebuilding release and grepping mapping.txt for the class names
+# surviving un-obfuscated.
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keepclassmembers class androidx.credentials.** { *; }
+-keepclassmembers class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**
+
 # Tink (pulled in by androidx.security:security-crypto for EncryptedSharedPreferences)
 # references errorprone annotations that are compile-time only. R8 fails the
 # release build on the missing classes unless told to ignore them.
