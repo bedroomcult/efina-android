@@ -244,6 +244,9 @@ fun ScheduledDto.toEntity(): ScheduledEntity = ScheduledEntity(
     frequency = frequency,
     nextDate = next_run_date,
     isActive = is_active != 0,
+    isRecurring = is_recurring != 0,
+    requiresConfirmation = requires_confirmation,
+    intervalValue = interval_value,
     createdAt = created_at,
     syncSeq = sync_seq,
 )
@@ -258,4 +261,7 @@ fun ScheduledEntity.toDomain(): ScheduledTransaction = ScheduledTransaction(
     frequency = frequency ?: "monthly",
     nextDate = nextDate,
     isActive = isActive,
+    isRecurring = isRecurring,
+    requiresConfirmation = requiresConfirmation,
+    intervalValue = intervalValue,
 )

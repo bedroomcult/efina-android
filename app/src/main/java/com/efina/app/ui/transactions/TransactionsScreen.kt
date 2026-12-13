@@ -61,6 +61,8 @@ fun TransactionsScreen(
     onNavigateToCreate: () -> Unit,
     onNavigateToEdit: (Long) -> Unit,
     viewModel: TransactionsViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel(),
+    categoriesViewModel: com.efina.app.ui.categories.CategoriesViewModel = hiltViewModel(),
     pendingCount: Int = 0,
     syncing: Boolean = false,
     onOpenSyncSettings: () -> Unit = {}
@@ -75,7 +77,10 @@ fun TransactionsScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<Transaction?>(null) }
+    val deleteManager = remember(viewModel) { PendingDeleteManager { viewModel.delete(it) } }
     var detail by remember { mutableStateOf<Transaction?>(null) }
+    var splitFrom by remember { mutableStateOf<Transaction?>(null) }
+    val categoriesState by categoriesViewModel.state.collectAsState()
     val listState = rememberLazyListState()
 
     // A failed save is the one moment a user needs to notice without reading.
@@ -100,7 +105,7 @@ fun TransactionsScreen(
     }
 
     Scaffold(
-        snackbarHost = { BadgeToastHost(badge, BadgeTone.Error) { badge = null } },
+        snackbarHost = { Box { BadgeToastHost(badge, BadgeTone.Error) { badge = null }; deleteManager.UndoHost() } },
         topBar = {
             if (searchOpen) {
                 SearchBar(
@@ -149,7 +154,7 @@ fun TransactionsScreen(
         }
     ) { padding ->
 
-        WidthCapped(ContentWidth.List) {        Column(Modifier.fillMaxSize().padding(padding)) {
+        WidthCapped(ContentWidth.List) { SyncPullToRefresh(syncViewModel) { Column(Modifier.fillMaxSize().padding(padding)) {
             TypeFilterRow(selected = state.filter.type) { viewModel.setType(it) }
 
             when {
@@ -175,17 +180,22 @@ fun TransactionsScreen(
                                 Modifier.fillMaxWidth().padding(8.dp),
                                 contentAlignment = Alignment.Center
                             ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
-                        } else {
-                        TransactionRow(
-                            tx = tx,
+                        } else if (!deleteManager.isHidden(tx.id)) {
+                        SwipeUndoRow(
                             modifier = efinaAnimateItem(revealModifier(index)),
-                            // Tap opens the detail sheet rather than the edit form: most
-                            // taps are "what was this?", and jumping into the form made
-                            // looking cost an accidental edit.
-                            onClick = { detail = tx },
-                            onLongClick = { pendingDelete = tx },
-                            currentUserId = state.currentUserId
-                        )
+                            onEdit = { onNavigateToEdit(tx.id) },
+                            onSwipeDelete = { haptics(Haptic.Confirm); deleteManager.begin(tx.id, tx.description ?: tx.categoryName ?: "Transaction") }
+                        ) {
+                            TransactionRow(
+                                tx = tx,
+                                // Tap opens the detail sheet rather than the edit form: most
+                                // taps are "what was this?", and jumping into the form made
+                                // looking cost an accidental edit.
+                                onClick = { detail = tx },
+                                onLongClick = { pendingDelete = tx },
+                                currentUserId = state.currentUserId
+                            )
+                        }
                         }
                     }
                     item {
@@ -198,7 +208,7 @@ fun TransactionsScreen(
                     }
                 }
             }
-        }
+        } }
     
         }
     }
@@ -216,6 +226,22 @@ fun TransactionsScreen(
                 // sheet: a transaction is financial history.
                 detail = null
                 pendingDelete = tx
+            },
+            onSplit = if (tx.transferPairId == null) {
+                { detail = null; splitFrom = tx }
+            } else null
+        )
+    }
+
+    splitFrom?.let { tx ->
+        SplitTransactionSheet(
+            transaction = tx,
+            categories = categoriesState.categories,
+            saving = state.saving,
+            error = state.error,
+            onDismiss = { splitFrom = null },
+            onSplit = { req ->
+                viewModel.split(tx.id, req) { splitFrom = null; haptics(Haptic.Confirm) }
             }
         )
     }

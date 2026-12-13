@@ -45,7 +45,8 @@ import com.efina.app.ui.components.BadgeTone
 @Composable
 fun ScheduledScreen(
     onNavigateBack: () -> Unit,
-    viewModel: ScheduledViewModel = hiltViewModel()
+    viewModel: ScheduledViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
@@ -86,7 +87,7 @@ fun ScheduledScreen(
         floatingActionButton = { ScrollToTopFab(listState) },
     ) { padding ->
 
-        WidthCapped(ContentWidth.List) {        when {
+        WidthCapped(ContentWidth.List) { SyncPullToRefresh(syncViewModel) {        when {
             state.loading -> LoadingList(rows = 4, modifier = Modifier.padding(padding).padding(16.dp))
             state.scheduled.isEmpty() -> EmptyState(
                 title = "No schedules",
@@ -120,6 +121,12 @@ fun ScheduledScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.processDue() },
+                                enabled = !state.saving,
+                                shape = EfinaCorners.menu
+                            ) { Text("Process due now") }
                         }
                     }
                 }
@@ -127,11 +134,16 @@ fun ScheduledScreen(
                     ScheduleCard(
                         item = item,
                         modifier = revealModifier(index),
-                        onDelete = { pendingDelete = item }
+                        busy = state.saving,
+                        onDelete = { pendingDelete = item },
+                        onToggleActive = { viewModel.setActive(item.id, it) },
+                        onConfirm = { viewModel.confirm(item.id) },
+                        onSkip = { viewModel.skip(item.id) },
+                        onPayNow = { viewModel.payNow(item.id) }
                     )
                 }
             }
-        }
+        } }
     
         }
     }
@@ -166,41 +178,64 @@ fun ScheduledScreen(
 private fun ScheduleCard(
     item: ScheduledTransaction,
     modifier: Modifier = Modifier,
-    onDelete: () -> Unit
+    busy: Boolean = false,
+    onDelete: () -> Unit,
+    onToggleActive: (Boolean) -> Unit = {},
+    onConfirm: () -> Unit = {},
+    onSkip: () -> Unit = {},
+    onPayNow: () -> Unit = {}
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = EfinaCorners.menu,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    item.description ?: "Scheduled transaction",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1
-                )
-                Text(
-                    "${item.frequency} · next ${formatDate(item.nextDate)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            AmountText(item.amount, item.type)
-            if (item.isActive) {
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Delete schedule",
-                        tint = MaterialTheme.colorScheme.error
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.description ?: "Scheduled transaction",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1
+                    )
+                    Text(
+                        "${item.frequency} · next ${formatDate(item.nextDate)}" +
+                            if (item.requiresConfirmation) " · needs confirmation" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item.requiresConfirmation) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
+                Spacer(Modifier.width(8.dp))
+                AmountText(item.amount, item.type)
+                Switch(checked = item.isActive, onCheckedChange = onToggleActive, enabled = !busy)
+                if (item.isActive) {
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete schedule",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+            if (!item.isActive) {
+                Spacer(Modifier.height(6.dp))
                 PillTag("Paused")
+            }
+            if (item.isActive) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (item.requiresConfirmation) {
+                        Button(onClick = onConfirm, enabled = !busy, shape = EfinaCorners.menu) { Text("Confirm") }
+                        OutlinedButton(onClick = onSkip, enabled = !busy, shape = EfinaCorners.menu) { Text("Skip") }
+                    } else {
+                        OutlinedButton(onClick = onPayNow, enabled = !busy, shape = EfinaCorners.menu) { Text("Pay now") }
+                    }
+                }
             }
         }
     }

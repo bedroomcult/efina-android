@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Settings.
@@ -68,6 +69,7 @@ fun SettingsScreen(
     onNavigateToDebts: () -> Unit = {},
     onNavigateToScheduled: () -> Unit = {},
     onNavigateToConflicts: () -> Unit = {},
+    onNavigateToDevices: () -> Unit = {},
     onLogout: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     syncViewModel: SyncStatusViewModel = hiltViewModel()
@@ -80,7 +82,11 @@ fun SettingsScreen(
     var badge by remember { mutableStateOf<String?>(null) }
     val haptics = rememberHaptics()
     var showPasswordDialog by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportBusy by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     LaunchedEffect(state.error) {
         state.error?.let { badge = (it); viewModel.clearMessages() }
@@ -121,7 +127,7 @@ fun SettingsScreen(
             state.user?.let { user ->
                 ProfileCard(
                     user = user,
-                    onClick = { /* open profile edit screen when wired */ },
+                    onClick = { showProfileDialog = true },
                     onLogout = { confirmLogout = true }
                 )
             }
@@ -312,8 +318,14 @@ fun SettingsScreen(
             HorizontalDivider()
             Text("Account", style = MaterialTheme.typography.titleMedium)
             SegmentedColumn {
+                SettingRow("Edit profile", "Your display name", 
+                    first = true, onClick = { showProfileDialog = true })
+                SettingRow("Devices", "Devices signed in to your account",
+                    onClick = onNavigateToDevices)
+                SettingRow("Export data", "Download a copy of everything",
+                    onClick = { showExportDialog = true })
                 SettingRow("Change password", "Update your sign-in password",
-                    first = true, onClick = { showPasswordDialog = true })
+                    onClick = { showPasswordDialog = true })
                 SettingRow("Sign out", "End this session",
                     last = true, destructive = true, onClick = { confirmLogout = true })
             }
@@ -328,6 +340,65 @@ fun SettingsScreen(
             onDismiss = { showPasswordDialog = false },
             onSubmit = { current, next ->
                 viewModel.changePassword(current, next) { showPasswordDialog = false }
+            }
+        )
+    }
+
+    if (showProfileDialog) {
+        state.user?.let { user ->
+            EditProfileDialog(
+                initialName = user.name,
+                email = user.email,
+                saving = state.saving,
+                onDismiss = { showProfileDialog = false },
+                onSubmit = { name ->
+                    viewModel.updateProfile(name) { showProfileDialog = false }
+                }
+            )
+        }
+    }
+
+    if (showExportDialog) {
+        ExportDialog(
+            busy = exportBusy,
+            onDismiss = { showExportDialog = false },
+            onExport = { format ->
+                exportBusy = true
+                viewModel.exportData { result ->
+                    exportBusy = false
+                    result.onSuccess { jsonText ->
+                        // ponytail: CSV built client-side from the JSON dump (the
+                        // endpoint has no CSV mode); upgrade path is a server
+                        // format query param if the columns ever diverge.
+                        val shared = if (format == "csv") {
+                            val rows = ExportShare.transactionsFrom(jsonText)
+                            if (rows.isEmpty()) {
+                                badge = "No transactions to export"
+                                false
+                            } else {
+                                ExportShare.share(
+                                    context,
+                                    "efina_transactions_${ExportShare.stamp()}.csv",
+                                    "text/csv",
+                                    ExportShare.transactionsCsv(rows)
+                                )
+                            }
+                        } else {
+                            ExportShare.share(
+                                context,
+                                "efina_export_${ExportShare.stamp()}.json",
+                                "application/json",
+                                jsonText
+                            )
+                        }
+                        if (shared) {
+                            showExportDialog = false
+                            badge = "Export ready to share"
+                        } else if (format == "json") {
+                            badge = "No app available to share the export"
+                        }
+                    }.onFailure { badge = it.message ?: "Export failed" }
+                }
             }
         )
     }
@@ -427,6 +498,81 @@ private fun ChangePasswordDialog(
             ) { Text("Update") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun EditProfileDialog(
+    initialName: String,
+    email: String,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit profile") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name") }, singleLine = true,
+                    shape = EfinaCorners.menu
+                )
+                Text(
+                    email, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                localError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    localError = if (name.isBlank()) "Name is required" else null
+                    if (localError == null) onSubmit(name.trim())
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun ExportDialog(
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onExport: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Export your data") },
+        text = {
+            Text(
+                "JSON includes your account, settings, accounts, transactions, " +
+                    "categories and budgets. CSV includes transactions only."
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = { onExport("json") }) {
+                Text(if (busy) "Preparing…" else "JSON")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = !busy, onClick = { onExport("csv") }) { Text("CSV") }
+                TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") }
+            }
+        }
     )
 }
 

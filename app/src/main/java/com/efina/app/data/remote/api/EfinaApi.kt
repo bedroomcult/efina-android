@@ -52,6 +52,20 @@ interface EfinaApi {
     @POST("auth/reset-password/request")
     suspend fun requestPasswordReset(@Body request: ForgotPasswordRequestDto): Response<Unit>
 
+    @POST("auth/reset-password/confirm")
+    suspend fun confirmPasswordReset(@Body request: ResetPasswordConfirmRequestDto): Response<Unit>
+
+    /** Bare array of session rows; id is a UUID string. */
+    @GET("auth/sessions")
+    suspend fun getSessions(): Response<List<SessionDeviceDto>>
+
+    /** Revoke one session by id, or all others with all_other=true. No query = logout (see logout()). */
+    @DELETE("auth/sessions")
+    suspend fun revokeSession(
+        @Query("id") id: String? = null,
+        @Query("all_other") allOther: Boolean? = null
+    ): Response<Unit>
+
     // ============ Accounts ============
 
     /** Returns a bare array. Each row carries `account_role` and `member_count`. */
@@ -114,6 +128,17 @@ interface EfinaApi {
 
     @DELETE("transactions/{id}")
     suspend fun deleteTransaction(@Path("id") id: Long): Response<Unit>
+
+    /** Server splits the row in place: balance unchanged, sign derived from original. Returns the bare split row (201). */
+    @POST("transactions/{id}/split")
+    suspend fun splitTransaction(
+        @Path("id") id: Long,
+        @Body request: SplitTransactionRequestDto
+    ): Response<TransactionDto>
+
+    /** {categories,outliers,totals}; this-month vs last-month spending anomalies. */
+    @GET("transactions/anomalies")
+    suspend fun getAnomalies(): Response<AnomaliesResponseDto>
 
     // ============ Transfers ============
 
@@ -237,6 +262,19 @@ interface EfinaApi {
     @DELETE("scheduled/{id}")
     suspend fun deleteScheduled(@Path("id") id: Long): Response<Unit>
 
+    @POST("scheduled/{id}/confirm")
+    suspend fun confirmScheduled(@Path("id") id: Long): Response<ScheduledActionResultDto>
+
+    @POST("scheduled/{id}/skip")
+    suspend fun skipScheduled(@Path("id") id: Long): Response<ScheduledActionResultDto>
+
+    @POST("scheduled/{id}/pay-now")
+    suspend fun payNowScheduled(@Path("id") id: Long): Response<ScheduledActionResultDto>
+
+    /** Processes all due rows; insufficient balance flips rows to requires_confirmation. */
+    @POST("scheduled/process")
+    suspend fun processScheduled(): Response<ScheduledActionResultDto>
+
     // ============ Notifications ============
 
     @GET("notifications")
@@ -273,6 +311,20 @@ interface EfinaApi {
     @GET("achievements")
     suspend fun getAchievements(): Response<List<AchievementDto>>
 
+    @POST("achievements/{id}/seen")
+    suspend fun markAchievementSeen(@Path("id") id: String): Response<Unit>
+
+    @POST("achievements/batch-seen")
+    suspend fun markAchievementsSeen(@Body request: AchievementSeenRequestDto): Response<Unit>
+
+    /** {stats:{...}, achievements:[...]} — full gamification profile. */
+    @GET("user/stats")
+    suspend fun getUserStats(): Response<UserStatsResponseDto>
+
+    /** Full data dump: accounts + own transactions/categories/budgets/settings/user. */
+    @GET("user/export")
+    suspend fun getUserExport(): Response<UserExportDto>
+
     @GET("gamification/history")
     suspend fun getXpHistory(
         @Query("limit") limit: Int? = null
@@ -286,23 +338,25 @@ interface EfinaApi {
     ): Response<LeaderboardPageDto>
 
     @GET("forecast")
-    suspend fun getForecast(): Response<ForecastDto>
+    suspend fun getForecast(@Query("days") days: Int? = null): Response<ForecastDto>
 
     @GET("health-score")
     suspend fun getHealthScore(): Response<HealthScoreDto>
 
     // ============ Reporting ============
 
+    /** Backend wraps rows: {data:[...]} (user/heatmap.js). */
     @GET("user/heatmap")
     suspend fun getHeatmap(
         @Query("start_date") startDate: String? = null,
         @Query("end_date") endDate: String? = null
-    ): Response<List<HeatmapDayDto>>
+    ): Response<HeatmapResponseDto>
 
+    /** Backend wraps rows: {monthlyStats:[...]} (monthly-stats.js). */
     @GET("user/monthly-stats")
     suspend fun getMonthlyStats(
         @Query("months") months: Int? = null
-    ): Response<List<MonthlyStatDto>>
+    ): Response<MonthlyStatsResponseDto>
 
     // ============ Family ============
 

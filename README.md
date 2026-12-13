@@ -13,7 +13,12 @@ Cloudflare Pages API — no separate backend.
 |---|---|
 | CI | [![Build](https://github.com/bedroomcult/efina-android/actions/workflows/build.yml/badge.svg)](https://github.com/bedroomcult/efina-android/actions/workflows/build.yml) |
 | Compiles | yes — debug builds on every push; signed release builds on a v* tag (v1.0.31 released and signed) |
-| Has it been run? | **no** — verified by compiler only, never executed on a device |
+| Has it been run? | **partially** — compiled and unit-tested in CI; baseline-run on an API 35 emulator on 2026-12-13 (login renders, Google sign-in present). Full handset dogfood pending. See `OFFLINE.md` for the offline layer and `../ANDROID_IMPROVEMENTS_PLAN.md` for current status |
+
+> **Status update (2026-12-13):** the "never executed" row above is superseded — the app
+> now boots on an emulator and has a full offline-first sync layer (Room/SQLCipher mirror,
+> mutation queue, conflicts) documented in `OFFLINE.md`. Sections below that describe
+> "no offline" or "Google sign-in missing" are stale; trust `OFFLINE.md` + the code.
 
 That last row matters more than the others. Everything below is proven by
 compilation and by static checks against the real backend; nothing is proven by

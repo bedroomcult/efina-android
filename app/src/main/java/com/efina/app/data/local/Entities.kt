@@ -162,6 +162,10 @@ data class ScheduledEntity(
     val frequency: String?,
     val nextDate: String?,
     val isActive: Boolean,
+    /** New in parity pass; defaults keep v1 rows readable pre-migration. */
+    val isRecurring: Boolean = true,
+    val requiresConfirmation: Boolean = false,
+    val intervalValue: Int = 1,
     val createdAt: String?,
     val syncSeq: Long = 0,
     val pendingState: PendingState = PendingState.SYNCED,

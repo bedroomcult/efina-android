@@ -392,4 +392,51 @@ class OfflineTransactionRepository @Inject constructor(
         )
         return Result.success(Unit)
     }
+
+    /**
+     * Server-side atomic split (original debited + new row, balance unchanged).
+     * Direct call + mirror pull; online-only (ponytail: queueing would need the
+     * idempotency keys the API lacks).
+     */
+    override suspend fun splitTransaction(
+        id: Long,
+        request: com.efina.app.domain.model.SplitTransactionRequest,
+    ): Result<com.efina.app.domain.model.Transaction> {
+        if (id < 0) return Result.failure(IllegalStateException("Sync pending changes first"))
+        return safeCall {
+            api.splitTransaction(
+                id,
+                com.efina.app.data.remote.dto.SplitTransactionRequestDto(
+                    split_amount = request.splitAmount,
+                    category_id = request.categoryId,
+                    description = request.description,
+                    date = request.date,
+                    mood = request.mood,
+                ),
+            )
+        }.fold(
+            onSuccess = { dto ->
+                getTransactions(com.efina.app.domain.model.TransactionFilter(limit = 500))
+                com.efina.app.data.remote.DataEvents.emit(com.efina.app.data.remote.DataEvents.Domain.TRANSACTIONS)
+                Result.success(dto.toDomain())
+            },
+            onFailure = { Result.failure(it) },
+        )
+    }
+
+    override suspend fun getAnomalies(): Result<com.efina.app.domain.model.AnomalyReport> =
+        safeCall { api.getAnomalies() }.map { r ->
+            val t = r.totals
+            com.efina.app.domain.model.AnomalyReport(
+                categories = r.categories.map {
+                    com.efina.app.domain.model.AnomalyCategory(it.category, it.this_month, it.last_month)
+                },
+                outliers = r.outliers.map {
+                    com.efina.app.domain.model.AnomalyOutlier(it.amount, it.description, it.category)
+                },
+                thisMonth = t?.thisMonth ?: 0.0,
+                lastMonth = t?.lastMonth ?: 0.0,
+                diff = t?.diff ?: 0.0,
+            )
+        }
 }

@@ -82,5 +82,46 @@ class ScheduledViewModel @Inject constructor(
         }
     }
 
+    fun setActive(id: Long, active: Boolean) {
+        _state.value = _state.value.copy(
+            scheduled = _state.value.scheduled.map { if (it.id == id) it.copy(isActive = active) else it }
+        )
+        viewModelScope.launch {
+            repository.setScheduledActive(id, active)
+                .onFailure { e ->
+                    _state.value = _state.value.copy(error = e.message)
+                    load()
+                }
+        }
+    }
+
+    fun confirm(id: Long) = action(id) { repository.confirmScheduled(it) }
+    fun skip(id: Long) = action(id) { repository.skipScheduled(it) }
+    fun payNow(id: Long) = action(id) { repository.payNowScheduled(it) }
+
+    fun processDue() {
+        _state.value = _state.value.copy(saving = true, error = null)
+        viewModelScope.launch {
+            repository.processScheduled()
+                .onSuccess { r ->
+                    _state.value = _state.value.copy(saving = false, error = r.message)
+                    load()
+                }
+                .onFailure { _state.value = _state.value.copy(saving = false, error = it.message) }
+        }
+    }
+
+    private fun action(id: Long, call: suspend (Long) -> Result<ScheduledActionResult>) {
+        _state.value = _state.value.copy(saving = true, error = null)
+        viewModelScope.launch {
+            call(id)
+                .onSuccess { r ->
+                    _state.value = _state.value.copy(saving = false, error = r.message)
+                    load()
+                }
+                .onFailure { _state.value = _state.value.copy(saving = false, error = it.message) }
+        }
+    }
+
     fun clearError() { _state.value = _state.value.copy(error = null) }
 }

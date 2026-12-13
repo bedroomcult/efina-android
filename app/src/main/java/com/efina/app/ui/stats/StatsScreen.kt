@@ -27,9 +27,11 @@ import com.efina.app.ui.theme.RevealLatch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
+fun StatsScreen(viewModel: StatsViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
+    BindDockToList(listState)
     // Marks this screen as having played its entrance, so returning to the tab
     // does not replay the staggered reveal.
     RevealLatch.currentScreen = "stats"
@@ -58,7 +60,7 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
             return@Scaffold
         }
 
-        LazyColumn(
+        SyncPullToRefresh(syncViewModel) { LazyColumn(
             state = listState,
             modifier = Modifier.padding(padding)
                 .background(MaterialTheme.colorScheme.background),
@@ -140,8 +142,8 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                         Text("Net this month", style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            formatMoney(state.net),
+                        AnimatedMoney(
+                            amount = state.net,
                             style = EfinaType.amountMedium,
                             color = if (state.net >= 0) LocalMoneyPalette.current.income
                             else LocalMoneyPalette.current.expense
@@ -254,8 +256,19 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                             )
                         }
                         Spacer(Modifier.height(4.dp))
+                        val sliceTarget = (slice.total / max).toFloat().coerceIn(0f, 1f)
+                        val sliceFilled by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = sliceTarget,
+                            animationSpec = if (com.efina.app.ui.theme.EfinaMotion.enabled)
+                                androidx.compose.animation.core.tween(
+                                    durationMillis = 900,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            else androidx.compose.animation.core.tween(durationMillis = 0),
+                            label = "categoryFill"
+                        )
                         LinearProgressIndicator(
-                            progress = { (slice.total / max).toFloat().coerceIn(0f, 1f) },
+                            progress = { sliceFilled },
                             modifier = Modifier.fillMaxWidth().height(6.dp),
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -287,10 +300,19 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                             )
                         }
                         Spacer(Modifier.height(4.dp))
+                        val bvaTarget = (b.spent / b.budget.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
+                        val bvaFilled by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = bvaTarget,
+                            animationSpec = if (com.efina.app.ui.theme.EfinaMotion.enabled)
+                                androidx.compose.animation.core.tween(
+                                    durationMillis = 900,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            else androidx.compose.animation.core.tween(durationMillis = 0),
+                            label = "budgetVsActualFill"
+                        )
                         LinearProgressIndicator(
-                            progress = {
-                                (b.spent / b.budget.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
-                            },
+                            progress = { bvaFilled },
                             modifier = Modifier.fillMaxWidth().height(6.dp),
                             color = if (b.spent > b.budget) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.primary,
@@ -379,7 +401,7 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                     }
                 }
             }
-        }
+        } }
     }
     }
 }

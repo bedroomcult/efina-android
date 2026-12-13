@@ -89,6 +89,19 @@ class MainActivity : ComponentActivity() {
         // frames animate after the user disabled motion.
         EfinaMotion.enabled = runBlocking { preferences.animationsEnabled.first() }
 
+        // Request notification permission up front (API 33+): reminders and
+        // update notices both need it, and tying the prompt to an available
+        // update meant a fresh install might never be asked before its first
+        // reminder was silently dropped.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
         // Check for updates on startup if notifications are enabled
         lifecycleScope.launch {
             val updateInfo = updateChecker.checkForUpdatesIfEnabled(BuildConfig.VERSION_NAME)

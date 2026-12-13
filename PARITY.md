@@ -1,5 +1,15 @@
 # PARITY.md — efina-android vs efina (web)
 
+> **Status update (2026-12-13, parity plan):** superseded in part — offline sync
+> (Room mirror, mutation queue, conflicts) now exists (`OFFLINE.md`), Google
+> sign-in is present, and the 1:1 parity pass shipped password reset, data
+> export (JSON + CSV share), devices/sessions, edit-profile, notifications,
+> scheduled confirm/skip/pay-now/pause, transaction split, mood capture,
+> profile/gamification detail with heatmap, and spending anomalies. The
+> "In scope (parity step N)" / "in the API layer" rows below predate that pass.
+> The endpoint audit table remains accurate. Native-delight work is tracked in
+> `../ANDROID_IMPROVEMENTS_PLAN.md`.
+
 What is implemented natively, what is not, and why. No feature is marked done
 unless a screen **and** a working API call exist for it.
 
@@ -14,6 +24,7 @@ Generated for the rebuild described in API_CONTRACT.md. Static checks:
 | Area | Android | Backend routes | Notes |
 |---|---|---|---|
 | Sign in | `LoginScreen` | `POST auth/login` | email + password, inline register toggle |
+| Password reset | `PasswordResetScreen` | `POST auth/reset-password/request`, `POST auth/reset-password/confirm` | request form (signed out) + confirm via the email link's `?token=` deep link (`/reset-password`), which navigates while signed out; confirming clears the local session because the server deletes all sessions |
 | Register | `LoginScreen` (register mode) | `POST auth/register` | enforces the same 6-char minimum as the server |
 | Session restore | `AuthViewModel.restore()` | `GET user` | renders from the encrypted token immediately, refreshes in background |
 | Logout | `SettingsScreen` | `DELETE auth/sessions` | clears encrypted storage regardless of network result |
@@ -28,11 +39,16 @@ Generated for the rebuild described in API_CONTRACT.md. Static checks:
 | Categories | `CategoriesScreen` | `GET/POST/PUT/DELETE categories` | create, list, rename (tap a row), delete; type chosen per category |
 | Budgets | `BudgetsScreen` | `GET/POST/PUT/DELETE budgets`, `PATCH budgets/{id}` | progress, over-limit warning, create dialog, edit limit/period by tapping a card; share with family via the card action. A shared budget's `spent` is pooled from family-tagged (shared-account) transactions only, so both members see the same figure; a personal budget counts only the owner's untagged rows |
 | Goals | `GoalsScreen` | `GET/POST/PUT/DELETE goals`, `POST goals/{id}/add-funds` | fund-from-account, edit name/target by tapping a card |
-| Statistics | `StatsScreen` | `GET transactions` + `forecast` + `health-score` + `achievements` + `leaderboard` | derived client-side |
-| Settings | `SettingsScreen` | `GET/PUT settings`, `POST user/change-password` | currency, language, theme, password, sign out |
+| Statistics | `StatsScreen` | `GET transactions` + `forecast` + `health-score` + `achievements` + `leaderboard` + `GET transactions/anomalies` + `budgets/vs-actual` + 6-month grouped transactions | derived client-side; anomalies section shows this/last-month totals, top category movers, and large outliers |
+| Settings | `SettingsScreen` | `GET/PUT settings`, `PUT user`, `POST user/change-password`, `GET user/export` | currency, language, theme, edit profile (name, via `PUT user`), change password, export data (JSON dump verbatim; CSV of transactions built client-side from the same dump), sign out |
+| Devices & sessions | `DevicesScreen` | `GET auth/sessions`, `DELETE auth/sessions` | lists signed-in devices with "This device" tag, revoke one, revoke others |
 | Family | `FamilyScreen` | `families`, `families/{id}`, `families/{id}/members`, `families/invites/accept` | invite code + 72h expiry surfaced |
 | Debts | `DebtsScreen` | `GET/POST/PUT/DELETE debts`, `POST debts/{id}/pay` | borrow vs lend, payment books against an account; row uses person_name/total_amount, list is wrapped in `{debts:[...]}` |
-| Scheduled | `ScheduledScreen` | `GET/POST/DELETE scheduled` | recurring create + cancel; send `next_run_date`, not `next_date` |
+| Scheduled | `ScheduledScreen` | `GET/POST/PUT/DELETE scheduled`, `POST scheduled/process`, `POST scheduled/{id}/confirm`, `POST scheduled/{id}/skip`, `POST scheduled/{id}/pay-now` | recurring create + cancel; send `next_run_date`, not `next_date`; pause/resume toggle (PUT), process-due, confirm/skip/pay-now actions |
+| Notifications | `NotificationsScreen` | `GET notifications`, `PUT notifications/read-all`, `DELETE notifications/{id}` | inbox with unread state; opening marks all read; optional push token registration (see OFFLINE.md-adjacent config — without a Firebase project it stays off) |
+| Transaction split | `SplitTransactionSheet` (from transaction detail) | `POST transactions/{id}/split` | non-transfer transactions only; split into line items |
+| Mood capture | `TransactionFormScreen` | `POST/PUT transactions` (`mood` field) | mood chips on expense transactions, saved with the transaction |
+| Profile | `ProfileScreen` | `GET user/heatmap`, `GET gamification/history` | level/XP bar, tier, streak, contribution heatmap, XP history |
 
 ---
 
@@ -385,7 +401,9 @@ disambiguation dialog. This is a server-side dependency, not an app-side one.
   the change, and assigning to a `var` would update the value without recomposing.
 - `EfinaAppRoot` applies it in a `LaunchedEffect` keyed on login state, so a link
   opened while signed out lands on the destination only *after* sign-in rather
-  than being dropped.
+  than being dropped. Exception: `/reset-password?token=` navigates while signed
+  out (that is the point of the flow); the token is carried into the route.
+  The logged-out redirect also excludes the reset route.
 
 Unknown paths resolve to null and are ignored, leaving the user on the start
 destination. This is deliberate: guessing a destination is worse than doing
@@ -415,23 +433,27 @@ Each row names the reason so nothing is silently missing.
 
 | Web feature | Why not | What it needs |
 |---|---|---|
-| Scheduled toggle/pause | `ScheduledScreen` can create and delete; the backend has an `is_active` flag with no PATCH wired | expose update, not create/delete only |
+| Scheduled toggle/pause | **Done:** `PUT scheduled/{id}` wired with pause + confirm/skip/pay-now in `ScheduledScreen` | — |
 | AI Assistant chat | `ChatRepository` + `POST ai/chat` wired | a chat screen with history state |
 | Receipt OCR | native camera + `POST ai/ocr` multipart | camera permission flow, file upload |
 | Leaderboard screen | data loads inside Stats | dedicated screen if it warrants one |
 | Achievements screen | listed inside Stats | dedicated screen |
 | Onboarding wizard | web has a 3-step flow (`Onboarding.jsx`) | mirrored wizard; currently first-run lands on the dashboard |
 | PIN lock | backend has `auth/pin`, `verify-pin`, `reset-pin` | device biometric/PIN UX |
-| Google sign-in | `POST auth/google` is in the API layer | Google Play Services dependency + consent screen config |
-| Password reset | `POST auth/reset-password/request` is in the API layer | two screens (request, confirm) |
-| Sales / products module | different product surface | product decision |
+| Google sign-in | **Done (truth-up):** present via `POST auth/google` | — |
+| Password reset | **Done:** `PasswordResetScreen` (request + confirm) via `POST auth/reset-password/*` and the `/reset-password?token=` deep link | — |
+| Sales / products module | **Wontfix (2026-12-13):** core finance only | — |
 | Admin dashboard | operator-only | not an app feature |
-| Profile page (gamification detail) | Stats shows the summary | level/XP/tier detail screen |
+| Profile page (gamification detail) | **Done:** `ProfileScreen` shows level/XP/tier/streak + heatmap + XP history | — |
 | PWA install prompt | not applicable | — |
-| Offline cache | Room is declared but unused | see "Known gaps" |
-| Notifications screen | `GET notifications`, `PUT notifications/read-all` are in the API layer | a bell/inbox surface with unread state; the web app has `NotificationBell.jsx` |
-| Transaction split | `POST transactions/{id}/split` exists on the backend | a split editor and the resulting line items |
-| User data export | `GET user/export` exists on the backend | an export/share intent flow |
-| Heatmap | the web dashboard renders a contribution heatmap | a calendar heat grid on Stats |
+| Offline cache | **Done (truth-up):** Room mirror + queue (`OFFLINE.md`) | — |
+| Notifications screen | **Done:** `NotificationsScreen` (`GET notifications`, `PUT notifications/read-all`) | — |
+| Transaction split | **Done:** `SplitTransactionSheet` via `POST transactions/{id}/split` | — |
+| User data export | **Done:** Settings → Export data shares `GET user/export` JSON, or a transactions CSV derived from it | — |
+| Heatmap | **Done:** contribution heatmap on `ProfileScreen` from `GET user/heatmap` | — |
 | Monthly stats | the web shows a month-over-month breakdown | a period summary screen |
-
+| MCP / API keys | **Wontfix (2026-12-13):** developer surface, not core finance | — |
+| Telegram linking | **Wontfix (2026-12-13)** | — |
+| AI chat / OCR / mood insights | **Deferred (2026-12-13):** no chat/OCR/mood widget; mood value still saved on transactions | revisit after core parity |
+| Customizable dashboard | **Wontfix (2026-12-13):** Home stays fixed | — |
+| Transactions anomalies | **Done:** surfaced in `StatsScreen` from `GET transactions/anomalies` (was fetched but never rendered) | — |

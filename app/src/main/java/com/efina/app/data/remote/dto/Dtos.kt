@@ -43,6 +43,24 @@ data class ForgotPasswordRequestDto(
     val email: String
 )
 
+/** POST auth/reset-password/confirm {token,password}; password min 6 server-side. */
+@Serializable
+data class ResetPasswordConfirmRequestDto(
+    val token: String,
+    val password: String
+)
+
+/** GET auth/sessions row: bare array, id is a UUID string. */
+@Serializable
+data class SessionDeviceDto(
+    val id: String,
+    val device_info: String? = null,
+    val ip_address: String? = null,
+    val last_active: String? = null,
+    val created_at: String? = null,
+    val is_current: Int = 0
+)
+
 /** `POST auth/login` and `POST auth/register` both return this. */
 @Serializable
 data class AuthResponseDto(
@@ -550,6 +568,9 @@ data class ScheduledDto(
     val interval_value: Int = 1,
     val day_of_month: Int? = null,
     val is_active: Int = 1,
+    /** D1 returns 0/1 or true/false; parse leniently. */
+    @Serializable(with = LenientBoolean::class)
+    val requires_confirmation: Boolean = false,
     val is_recurring: Int = 1,
     val total_occurrences: Int? = null,
     val completed_occurrences: Int = 0,
@@ -589,6 +610,134 @@ data class UpdateScheduledRequestDto(
     val is_active: Int? = null,
     val is_recurring: Int? = null,
     val total_occurrences: Int? = null
+)
+
+/** POST transactions/{id}/split. Sign derived server-side; date must be YYYY-MM-DDTHH:mm:ss. */
+@Serializable
+data class SplitTransactionRequestDto(
+    val split_amount: Double,
+    val category_id: Long? = null,
+    val description: String? = null,
+    val date: String,
+    val mood: String? = null
+)
+
+/** scheduled confirm/skip/pay-now/process replies. */
+@Serializable
+data class ScheduledActionResultDto(
+    val success: Boolean = false,
+    val message: String? = null,
+    val next_run_date: String? = null,
+    val processed: Int? = null,
+    val pendingConfirmation: Int? = null
+)
+
+/** GET user/stats: {stats:{...userStats,xp_progress_percent}, achievements:[...]}. */
+@Serializable
+data class UserStatsResponseDto(
+    val stats: UserStatsDto = UserStatsDto(),
+    val achievements: List<AchievementDto> = emptyList()
+)
+
+@Serializable
+data class UserStatsDto(
+    val active_streak: Int = 0,
+    val total_transactions: Int = 0,
+    val last_transaction_date: String? = null,
+    val role: String? = null,
+    val profile_picture: String? = null,
+    val created_at: String? = null,
+    val xp: Int = 0,
+    val level: Int = 1,
+    val tier: String? = null,
+    val xp_to_next_level: Int = 0,
+    val last_level_up_at: String? = null,
+    val xp_progress_percent: Int = 0
+)
+
+/** GET user/heatmap returns {data:[...]} — the wire wrapper. */
+@Serializable
+data class HeatmapResponseDto(
+    val data: List<HeatmapDayDto> = emptyList(),
+    val user_created_at: String? = null
+)
+
+/** GET user/export payload. All lists keep the backend join columns. */
+@Serializable
+data class UserExportDto(
+    val export_date: String? = null,
+    val user: UserExportUserDto? = null,
+    val settings: UserExportSettingsDto? = null,
+    val accounts: List<AccountDto> = emptyList(),
+    val transactions: List<ExportTransactionDto> = emptyList(),
+    val categories: List<CategoryDto> = emptyList(),
+    val budgets: List<BudgetDto> = emptyList()
+)
+
+@Serializable
+data class UserExportUserDto(
+    val id: Long = 0,
+    val email: String? = null,
+    val name: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class UserExportSettingsDto(
+    val currency: String? = null,
+    val language: String? = null,
+    val timezone: String? = null,
+    val theme: String? = null
+)
+
+@Serializable
+data class ExportTransactionDto(
+    val id: Long = 0,
+    val account_id: Long = 0,
+    val category_id: Long? = null,
+    val amount: Double = 0.0,
+    val type: String? = null,
+    val description: String? = null,
+    val date: String? = null,
+    val mood: String? = null,
+    val account_name: String? = null,
+    val category_name: String? = null,
+    val parent_category_name: String? = null
+)
+
+/** GET transactions/anomalies -> {categories,outliers,totals}. */
+@Serializable
+data class AnomaliesResponseDto(
+    val categories: List<AnomalyCategoryDto> = emptyList(),
+    val outliers: List<AnomalyOutlierDto> = emptyList(),
+    val totals: AnomalyTotalsDto? = null
+)
+
+@Serializable
+data class AnomalyCategoryDto(
+    val category: String? = null,
+    val this_month: Double = 0.0,
+    val last_month: Double = 0.0
+)
+
+@Serializable
+data class AnomalyOutlierDto(
+    val amount: Double = 0.0,
+    val description: String? = null,
+    val category: String? = null
+)
+
+@Serializable
+data class AnomalyTotalsDto(
+    val thisMonth: Double = 0.0,
+    val lastMonth: Double = 0.0,
+    val diff: Double = 0.0
+)
+
+/** POST achievements/{id}/seen body (seen_at optional server-side). */
+@Serializable
+data class AchievementSeenRequestDto(
+    val seen_at: String? = null
 )
 
 // ─────────────────────────── Notifications ───────────────────────────
@@ -814,6 +963,12 @@ data class HeatmapDayDto(
     val date: String,
     val count: Int = 0,
     val total: Double = 0.0
+)
+
+/** `GET user/monthly-stats` — server returns {monthlyStats:[...]} (verified). */
+@Serializable
+data class MonthlyStatsResponseDto(
+    val monthlyStats: List<MonthlyStatDto> = emptyList()
 )
 
 @Serializable

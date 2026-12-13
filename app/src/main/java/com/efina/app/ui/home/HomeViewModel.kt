@@ -20,6 +20,7 @@ data class HomeUiState(
     val refreshing: Boolean = false,
     val data: DashboardData = DashboardData(),
     val healthScore: HealthScore? = null,
+    val unreadNotifications: Int = 0,
     val error: String? = null
 )
 
@@ -74,6 +75,7 @@ class HomeViewModel @Inject constructor(
             val budgetJob = async { budgetRepository.getBudgets() }
             val goalJob = async { goalRepository.getGoals() }
             val healthJob = async { insightsRepository.getHealthScore() }
+            val notifJob = async { insightsRepository.getNotifications(limit = 50) }
 
             val accountsResult = accountsJob.await()
             val txPageResult = txJob.await()
@@ -86,6 +88,7 @@ class HomeViewModel @Inject constructor(
             val budgets = budgetsResult.getOrDefault(emptyList())
             val goals = goalsResult.getOrDefault(emptyList())
             val health = healthResult.getOrNull()
+            val unread = notifJob.await().getOrDefault(emptyList()).count { !it.isRead }
 
             // Track which critical jobs failed so we can surface an error instead of
             // silently rendering empty panels. Health score is optional — a failure
@@ -131,6 +134,7 @@ class HomeViewModel @Inject constructor(
                     monthlyExpense = expense
                 ),
                 healthScore = health,
+                unreadNotifications = unread,
                 error = failureMessage
             )
         }

@@ -154,6 +154,23 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun requestPasswordReset(email: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(repository.requestPasswordReset(email)) }
+    }
+
+    fun confirmPasswordReset(token: String, password: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.confirmPasswordReset(token, password)
+            if (result.isSuccess) {
+                // The server deletes every session on reset. Clear this device's
+                // token too, or the stored session keeps sending a dead token.
+                repository.clearSession()
+                _state.value = AuthUiState(checked = true)
+            }
+            onResult(result)
+        }
+    }
+
     fun logout() {
         viewModelScope.launch {
             repository.logout()

@@ -177,7 +177,14 @@ fun ScheduledDto.toDomain(): ScheduledTransaction = ScheduledTransaction(
     description = description,
     frequency = frequency,
     nextDate = next_run_date,
-    isActive = is_active == 1
+    isActive = is_active == 1,
+    isRecurring = is_recurring != 0,
+    requiresConfirmation = requires_confirmation,
+    intervalValue = interval_value
+)
+
+fun ScheduledActionResultDto.toActionResult() = com.efina.app.domain.model.ScheduledActionResult(
+    success = success, message = message, processed = processed, pendingConfirmation = pendingConfirmation
 )
 
 fun UserSettingsDto.toDomain(): UserSettings = UserSettings(

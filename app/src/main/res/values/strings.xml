@@ -103,4 +103,17 @@
     <string name="no_budgets_desc">Create a budget to track your spending.</string>
     <string name="no_goals">No goals</string>
     <string name="no_goals_desc">Set a savings goal to track your progress.</string>
+
+    <!-- Widget & shortcuts -->
+    <string name="widget_description">Balance and today\'s outflow</string>
+    <string name="widget_balance_label">Total balance</string>
+    <string name="widget_balance_unavailable">—</string>
+    <string name="widget_today_outflow">Today out: %1$s</string>
+    <string name="widget_today_outflow_placeholder">Today out: —</string>
+    <string name="widget_open_app">Open efina</string>
+    <string name="widget_quick_add">+ Add transaction</string>
+    <string name="shortcut_new_transaction">New transaction</string>
+    <string name="shortcut_new_transaction_long">Record a new income or expense</string>
+    <string name="shortcut_new_transfer">New transfer</string>
+    <string name="shortcut_new_transfer_long">Move money between accounts</string>
 </resources>

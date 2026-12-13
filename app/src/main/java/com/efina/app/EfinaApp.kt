@@ -41,5 +41,11 @@ class EfinaApp : Application(), Configuration.Provider {
         runBlocking {
             ThemePreference.apply(preferences.theme.first())
         }
+
+        // Daily reminder check (budget/debt/scheduled) over the Room mirror.
+        // KEEP policy makes repeat calls no-ops; the worker no-ops itself when
+        // logged out, so enqueueing unconditionally is safe.
+        com.efina.app.data.reminders.ReminderWorker.enqueuePeriodic(this)
+        com.efina.app.data.reminders.ReminderWorker.runOnce(this)
     }
 }

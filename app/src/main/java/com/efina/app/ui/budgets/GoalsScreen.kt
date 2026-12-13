@@ -39,7 +39,8 @@ import com.efina.app.ui.components.BadgeTone
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel()) {
+fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
     val haptics = rememberHaptics()
@@ -49,6 +50,7 @@ fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel()) {
     var creating by remember { mutableStateOf(false) }
     var funding by remember { mutableStateOf<Goal?>(null) }
     var pendingDelete by remember { mutableStateOf<Goal?>(null) }
+    val deleteManager = remember(viewModel) { PendingDeleteManager { viewModel.delete(it) } }
     var editing by remember { mutableStateOf<Goal?>(null) }
     var editName by remember { mutableStateOf("") }
     var editTarget by remember { mutableStateOf("") }
@@ -64,7 +66,7 @@ fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel()) {
     }
 
     Scaffold(
-        snackbarHost = { BadgeToastHost(badge, BadgeTone.Error) { badge = null } },
+        snackbarHost = { Box { BadgeToastHost(badge, BadgeTone.Error) { badge = null }; deleteManager.UndoHost() } },
         topBar = {
             TopAppBar(
                 title = { Text("Goals", style = EfinaType.titleLargeEmphasized) },
@@ -78,7 +80,7 @@ fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel()) {
         floatingActionButton = { ScrollToTopFab(listState) },
     ) { padding ->
 
-        WidthCapped(ContentWidth.List) {        when {
+        WidthCapped(ContentWidth.List) { SyncPullToRefresh(syncViewModel) {        when {
             state.loading -> LoadingList(rows = 4, modifier = Modifier.padding(padding).padding(16.dp))
             state.goals.isEmpty() -> EmptyState(
                 title = "No goals yet",
@@ -99,7 +101,11 @@ fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel()) {
                 item {
                     GoalsSummary(state.totalSaved, state.totalTarget, state.completedCount)
                 }
-                itemsIndexed(state.goals, key = { _, g -> g.id }) { index, goal ->
+                itemsIndexed(state.goals.filter { !deleteManager.isHidden(it.id) }, key = { _, g -> g.id }) { index, goal ->
+                    SwipeUndoRow(
+                        onEdit = { editing = goal; editName = goal.name; editTarget = goal.targetAmount.toString() },
+                        onSwipeDelete = { haptics(Haptic.Confirm); deleteManager.begin(goal.id, goal.name) }
+                    ) {
                     GoalCard(
                         goal = goal,
                         modifier = efinaAnimateItem(revealModifier(index)),
@@ -111,9 +117,10 @@ fun GoalsScreen(viewModel: GoalsViewModel = hiltViewModel()) {
                             editTarget = goal.targetAmount.toString()
                         }
                     )
+                    }
                 }
             }
-        }
+        } }
     
         }
     }
@@ -215,8 +222,8 @@ private fun GoalsSummary(saved: Double, target: Double, completed: Int) {
             color = MaterialTheme.colorScheme.onTertiaryContainer
         )
         Spacer(Modifier.height(6.dp))
-        Text(
-            formatMoney(saved),
+        AnimatedMoney(
+            amount = saved,
             style = EfinaType.amountMedium,
             color = MaterialTheme.colorScheme.onTertiaryContainer
         )

@@ -4,6 +4,13 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.dp
+import com.efina.app.ui.theme.rememberHaptics
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -52,6 +59,39 @@ const val WIDE_LAYOUT_BREAKPOINT_DP = 600
 val DockClearance = 78.dp
 
 /**
+ * Shared dock visibility for the phone shell.
+ *
+ * The dock is an overlay in EfinaAppRoot, so it cannot see a tab's list-state.
+ * Each tab screen calls [BindDockToList] with its own `LazyListState`; scrolling
+ * down hides the dock, scrolling up (or reaching the top) brings it back.
+ * Hysteresis stops it flickering on a resting thumb.
+ */
+object DockVisibility {
+    val visible = mutableStateOf(true)
+}
+
+@Composable
+fun BindDockToList(listState: LazyListState) {
+    LaunchedEffect(listState) {
+        DockVisibility.visible.value = true
+        var lastPos = -1
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collectLatest { (index, offsetPx) ->
+                // Item heights vary; a large stride keeps position monotonic enough
+                // for direction detection without reading layoutInfo every frame.
+                val pos = index * 10_000 + offsetPx
+                if (pos == lastPos) return@collectLatest
+                when {
+                    index == 0 && offsetPx < 48 -> DockVisibility.visible.value = true
+                    lastPos >= 0 && pos > lastPos + 48 -> DockVisibility.visible.value = false
+                    lastPos >= 0 && pos < lastPos - 16 -> DockVisibility.visible.value = true
+                }
+                lastPos = pos
+            }
+    }
+}
+
+/**
  * Floating pill dock, per design.md §7.3's "Pill (default)".
  *
  * An overlay rather than `Scaffold.bottomBar`: the spec insets it 12dp above the system
@@ -66,13 +106,24 @@ fun FloatingDock(
     items: List<DockItem>,
     currentRoute: String?,
     onSelect: (DockItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visible: Boolean = true
 ) {
+    // Slides down out of the way on scroll-down, returns on scroll-up. The spec
+    // collapses to an instant snap when animations are disabled, so the
+    // "Disable animations" setting still holds. Translation (not layout offset)
+    // keeps content padding stable: DockClearance space stays reserved.
+    val hideOffset by animateDpAsState(
+        targetValue = if (visible) 0.dp else 104.dp,
+        animationSpec = EfinaMotion.spatial(),
+        label = "dockHideOffset"
+    )
     Surface(
         shape = EfinaCorners.pill,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 8.dp,
         modifier = modifier
+            .graphicsLayer { translationY = hideOffset.toPx() }
             .navigationBarsPadding()
             .padding(bottom = 12.dp)
     ) {

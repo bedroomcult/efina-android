@@ -9,6 +9,7 @@ import com.efina.app.data.local.toEntity
 import com.efina.app.data.remote.api.EfinaApi
 import com.efina.app.data.remote.dto.SyncResponseDto
 import com.efina.app.data.remote.interceptor.TokenManager
+import com.efina.app.widget.EfinaWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -44,6 +45,7 @@ class SyncEngine @Inject constructor(
     private val tokenManager: TokenManager,
     private val preferences: com.efina.app.util.PreferencesManager,
     private val baseUrl: String,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -141,6 +143,10 @@ class SyncEngine @Inject constructor(
             )
         }
 
+        // Mirror changed (or writes landed): refresh any placed home-screen
+        // widgets. Broadcast only on the success path — early returns above are
+        // reauth/retry/disabled, where the numbers did not move.
+        runCatching { EfinaWidgetProvider.requestUpdate(appContext) }
         Outcome(flushed = flushed, conflicts = conflicts, pulled = pulled)
     }
 

@@ -27,12 +27,20 @@ private val DEEP_LINK_ROUTES = mapOf(
     "/goals" to Screen.Goals.route,
     "/statistics" to Screen.Statistics.route,
     "/settings" to Screen.Settings.route,
-    "/profile" to Screen.Settings.route,
+    "/profile" to Screen.Profile.route,
     "/family" to Screen.Family.route,
     "/categories" to Screen.Categories.route,
     "/debts" to Screen.Debts.route,
     "/scheduled" to Screen.Scheduled.route,
-    "/accounts" to Screen.Accounts.route
+    "/notifications" to Screen.Notifications.route,
+    "/accounts" to Screen.Accounts.route,
+    // Widget + launcher shortcuts (efina://app/new, /transfer). Both land on the
+    // create form; /transfer prefills the mode via the `mode` query arg.
+    "/new" to Screen.TransactionForm.route(null),
+    "/transfer" to Screen.TransactionForm.route(null) + "?mode=transfer",
+    // Password-reset email link (web origin /reset-password?token=, caught by
+    // the manifest app-link filters). Token must survive into the route.
+    "/reset-password" to Screen.PasswordReset.route()
 )
 
 /**
@@ -49,20 +57,37 @@ fun routeForUri(uri: String?): String? {
         .removePrefix("https://efina.himz.my.id")
         .removePrefix("https://efina.app")
         .removePrefix("efina://app")
-        .substringBefore('?')
         .substringBefore('#')
 
     if (path.isBlank()) return Screen.Home.route
-    val normalised = if (path.startsWith('/')) path else "/$path"
+    val normalised = if (path.startsWith('/')) path.substringBefore('?') else "/" + path.substringBefore('?')
+    val query = path.substringAfter('?', "")
 
     // Longest-prefix match so /family/3 resolves to the family destination.
     DEEP_LINK_ROUTES.entries
         .filter { normalised == it.key || normalised.startsWith(it.key + "/") }
         .maxByOrNull { it.key.length }
-        ?.let { return it.value }
+        ?.let { entry ->
+            // /new?mode=transfer (and the static /transfer table entry) both mean
+            // "create form, transfer tab".
+            val mode = decodeQueryParam(query, "mode")
+            // Reset links carry ?token=; without it the confirm form can't submit.
+            val token = decodeQueryParam(query, "token")
+            return when {
+                entry.key == "/new" && mode == "transfer" ->
+                    Screen.TransactionForm.route(null) + "?mode=transfer"
+                entry.key == "/reset-password" -> Screen.PasswordReset.route(token)
+                else -> entry.value
+            }
+        }
 
     return null
 }
+
+private fun decodeQueryParam(query: String, key: String): String? =
+    query.split('&').firstOrNull { it.substringBefore('=') == key }
+        ?.substringAfter('=', "")
+        ?.takeIf { it.isNotBlank() }
 
 /**
  * Back handling is deliberately absent.

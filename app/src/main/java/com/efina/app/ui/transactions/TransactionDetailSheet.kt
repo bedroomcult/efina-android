@@ -58,7 +58,8 @@ fun TransactionDetailSheet(
     transaction: Transaction,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onSplit: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val money = LocalMoneyPalette.current
@@ -119,6 +120,7 @@ fun TransactionDetailSheet(
             HorizontalDivider()
             Spacer(Modifier.height(14.dp))
 
+            transaction.mood?.let { DetailRow("Mood", moodLabel(it) ?: it) }
             DetailRow("Date", prettyDate(transaction.date))
             transaction.categoryName?.let { DetailRow("Category", it) }
             DetailRow("Account", transaction.accountName ?: "—")
@@ -159,6 +161,15 @@ fun TransactionDetailSheet(
                     Spacer(Modifier.size(8.dp))
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
+            }
+
+            if (onSplit != null && transaction.transferPairId == null) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onSplit,
+                    shape = EfinaCorners.menu,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Split transaction") }
             }
 
             Spacer(Modifier.height(28.dp))

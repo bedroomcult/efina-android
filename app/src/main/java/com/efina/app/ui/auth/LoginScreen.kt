@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onNavigateToRegister: () -> Unit,
+    onNavigateToForgotPassword: () -> Unit = {},
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -231,6 +232,20 @@ fun LoginScreen(
                         if (registerMode) "Create account" else "Sign in",
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+
+            if (!registerMode) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onNavigateToForgotPassword) {
+                        Text(
+                            "Forgot password?",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
 

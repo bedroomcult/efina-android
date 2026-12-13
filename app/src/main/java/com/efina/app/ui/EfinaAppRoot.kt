@@ -28,6 +28,7 @@ import com.efina.app.ui.accounts.AccountsScreen
 import com.efina.app.ui.accounts.AccountsViewModel
 import com.efina.app.ui.auth.AuthViewModel
 import com.efina.app.ui.auth.LoginScreen
+import com.efina.app.ui.auth.PasswordResetScreen
 import com.efina.app.ui.budgets.BudgetsScreen
 import com.efina.app.ui.budgets.GoalsScreen
 import com.efina.app.ui.categories.CategoriesScreen
@@ -35,6 +36,9 @@ import com.efina.app.ui.debts.DebtsScreen
 import com.efina.app.ui.scheduled.ScheduledScreen
 import com.efina.app.ui.family.FamilyScreen
 import com.efina.app.ui.home.HomeScreen
+import com.efina.app.ui.notifications.NotificationsScreen
+import com.efina.app.ui.profile.ProfileScreen
+import com.efina.app.ui.settings.DevicesScreen
 import com.efina.app.ui.settings.SettingsScreen
 import com.efina.app.ui.stats.StatsScreen
 import com.efina.app.ui.transactions.TransactionFormScreen
@@ -49,6 +53,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.efina.app.ui.components.DockItem
+import com.efina.app.ui.components.DockVisibility
 import com.efina.app.ui.components.EfinaSideRail
 import com.efina.app.ui.components.FloatingDock
 import com.efina.app.ui.components.OfflineBanner
@@ -104,19 +109,31 @@ sealed class Screen(val route: String) {
         fun route(id: Long) = "account_sharing/$id"
     }
     data object Transactions : Screen("transactions")
-    data object TransactionForm : Screen("transaction_form?transactionId={transactionId}") {
+    data object TransactionForm : Screen("transaction_form?transactionId={transactionId}&mode={mode}") {
         fun route(id: Long?) =
             if (id == null) "transaction_form" else "transaction_form?transactionId=$id"
+        fun createRoute(mode: String? = null) =
+            if (mode == null) route(null) else route(null) + "?mode=$mode"
     }
     data object Budgets : Screen("budgets")
     data object Goals : Screen("goals")
     data object Statistics : Screen("statistics")
+    data object Profile : Screen("profile")
     data object Settings : Screen("settings")
     data object Categories : Screen("categories")
     data object Family : Screen("family")
     data object Debts : Screen("debts")
     data object Scheduled : Screen("scheduled")
+    data object Notifications : Screen("notifications")
     data object Conflicts : Screen("conflicts")
+    data object Devices : Screen("devices")
+    data object PasswordReset : Screen("reset_password?token={token}") {
+        fun route(token: String? = null) =
+            if (token.isNullOrBlank()) "reset_password"
+            // URLEncoder, not android.net.Uri.encode: identical %-encoding for
+            // JWT chars and usable from local unit tests (Uri is stubbed there).
+            else "reset_password?token=" + java.net.URLEncoder.encode(token, "UTF-8").replace("+", "%20")
+    }
 }
 
 private data class NavItem(val screen: Screen, val icon: ImageVector, val label: String)
@@ -126,7 +143,7 @@ private val bottomNavItems = listOf(
     NavItem(Screen.Transactions, Icons.Default.Receipt, "Activity"),
     NavItem(Screen.Budgets, Icons.Default.PieChart, "Budgets"),
     NavItem(Screen.Statistics, Icons.Default.BarChart, "Statistics"),
-    NavItem(Screen.Settings, Icons.Default.Person, "Profile")
+    NavItem(Screen.Profile, Icons.Default.Person, "Profile")
 )
 
 /** The same five tabs as the dock/rail, in the shell's own type. */
@@ -200,7 +217,8 @@ fun EfinaAppRoot(
     LaunchedEffect(authState.isLoggedIn) {
         if (!authState.isLoggedIn &&
             navController.currentDestination != null &&
-            navController.currentBackStackEntry?.destination?.route != Screen.Login.route
+            navController.currentBackStackEntry?.destination?.route != Screen.Login.route &&
+            navController.currentBackStackEntry?.destination?.route != Screen.PasswordReset.route
         ) {
             navController.navigate(Screen.Login.route) {
                 popUpTo(0) { inclusive = true }
@@ -210,10 +228,13 @@ fun EfinaAppRoot(
 
     // Apply an inbound deep link once the graph exists and the user is signed in.
     // Keyed on the StateFlow so a link arriving while the app runs also navigates.
+    // Exception: a password-reset link must land while signed OUT — that is the
+    // whole point of the flow — so it navigates regardless of session state.
     val link by deepLinkRoute.collectAsState()
     LaunchedEffect(authState.isLoggedIn, link) {
         val target = link
-        if (authState.isLoggedIn && target != null) {
+        val isReset = target?.startsWith(Screen.PasswordReset.route.substringBefore('?')) == true
+        if (target != null && (authState.isLoggedIn || isReset)) {
             navController.navigate(target)
         }
     }
@@ -306,8 +327,36 @@ fun EfinaAppRoot(
                                 popUpTo(Screen.Login.route) { inclusive = true }
                             }
                         },
-                        onNavigateToRegister = { }
+                        onNavigateToRegister = { },
+                        onNavigateToForgotPassword = {
+                            navController.navigate(Screen.PasswordReset.route())
+                        }
                     )
+                }
+
+                composable(
+                    route = Screen.PasswordReset.route,
+                    arguments = listOf(
+                        navArgument("token") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    )
+                ) { entry ->
+                    PasswordResetScreen(
+                        token = entry.arguments?.getString("token"),
+                        onNavigateBack = { navController.popBackStack() },
+                        onDone = {
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                composable(Screen.Devices.route) {
+                    DevicesScreen(onNavigateBack = { navController.popBackStack() })
                 }
 
                 composable(Screen.Home.route) {
@@ -319,7 +368,8 @@ fun EfinaAppRoot(
                         onNavigateToBudgets = { navController.navigate(Screen.Budgets.route) },
                         onNavigateToGoals = { navController.navigate(Screen.Goals.route) },
                         onNavigateToStatistics = { navController.navigate(Screen.Statistics.route) },
-                        onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
+                        onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                        onNavigateToNotifications = { navController.navigate(Screen.Notifications.route) }
                     )
                 }
 
@@ -414,10 +464,16 @@ fun EfinaAppRoot(
                         navArgument("transactionId") {
                             type = NavType.LongType
                             defaultValue = -1L
+                        },
+                        navArgument("mode") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
                         }
                     )
                 ) { entry ->
                     val id = entry.arguments?.getLong("transactionId")?.takeIf { it > 0 }
+                    val initialMode = entry.arguments?.getString("mode")
                     val txVm: TransactionsViewModel = hiltViewModel()
                     val txState by txVm.state.collectAsState()
                     val existing = txState.transactions.firstOrNull { it.id == id }
@@ -425,6 +481,7 @@ fun EfinaAppRoot(
 
                     TransactionFormScreen(
                         existing = existing,
+                        initialMode = initialMode,
                         onNavigateBack = { navController.popBackStack() },
                         onSaved = { navController.popBackStack() },
                         viewModel = txVm
@@ -445,6 +502,13 @@ fun EfinaAppRoot(
                     StatsScreen(viewModel = hiltViewModel())
                 }
 
+                composable(Screen.Profile.route) {
+                    ProfileScreen(
+                        onNavigateBack = { navController.popBackStack() },
+                        onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                    )
+                }
+
                 composable(Screen.Settings.route) {
                     SettingsScreen(
                         onNavigateToConflicts = { navController.navigate(Screen.Conflicts.route) },
@@ -453,6 +517,7 @@ fun EfinaAppRoot(
                         onNavigateToFamily = { navController.navigate(Screen.Family.route) },
                         onNavigateToDebts = { navController.navigate(Screen.Debts.route) },
                         onNavigateToScheduled = { navController.navigate(Screen.Scheduled.route) },
+                        onNavigateToDevices = { navController.navigate(Screen.Devices.route) },
                         onLogout = {
                             authViewModel.logout()
                             navController.navigate(Screen.Login.route) {
@@ -478,6 +543,13 @@ fun EfinaAppRoot(
                     ScheduledScreen(onNavigateBack = { navController.popBackStack() })
                 }
 
+                composable(Screen.Notifications.route) {
+                    NotificationsScreen(
+                        onNavigateBack = { navController.popBackStack() },
+                        onOpenLink = { link -> routeForUri(link)?.let { navController.navigate(it) } },
+                    )
+                }
+
                 composable(Screen.Conflicts.route) {
                     ConflictsScreen(onNavigateBack = { navController.popBackStack() })
                 }
@@ -488,10 +560,15 @@ fun EfinaAppRoot(
                 }
             }
             if (!wide && showDock) {
+                // Reset per tab so leaving a scrolled-down tab doesn't leave the
+                // dock hidden on the next one; the incoming tab's BindDockToList
+                // re-controls it from its first frames.
+                LaunchedEffect(currentRoute) { DockVisibility.visible.value = true }
                 FloatingDock(
                     items = dockItems,
                     currentRoute = currentRoute,
                     onSelect = onSelect,
+                    visible = DockVisibility.visible.value,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                 )

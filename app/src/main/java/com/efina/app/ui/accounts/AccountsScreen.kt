@@ -42,7 +42,8 @@ fun AccountsScreen(
     onNavigateToEdit: (Long) -> Unit,
     onNavigateToShare: (Long) -> Unit = {},
     sharedIconModifier: @Composable (Long) -> Modifier = { Modifier },
-    viewModel: AccountsViewModel = hiltViewModel()
+    viewModel: AccountsViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     // Short badge instead of a snackbar: one phrase, self-dismissing.
@@ -95,7 +96,7 @@ fun AccountsScreen(
         }
     ) { padding ->
 
-        WidthCapped(ContentWidth.List) {        when {
+        WidthCapped(ContentWidth.List) { SyncPullToRefresh(syncViewModel) {        when {
             state.loading -> Box(Modifier.fillMaxSize().padding(padding)) {
                 LoadingList(rows = 4, modifier = Modifier.padding(16.dp))
             }
@@ -129,7 +130,7 @@ fun AccountsScreen(
                     )
                 }
             }
-        }
+        } }
     
         }
     }

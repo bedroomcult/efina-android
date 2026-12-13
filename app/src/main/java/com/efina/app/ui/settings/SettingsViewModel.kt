@@ -93,6 +93,22 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun updateProfile(name: String, onDone: () -> Unit) {
+        _state.value = _state.value.copy(saving = true, error = null, savedMessage = null)
+        viewModelScope.launch {
+            authRepository.updateProfile(name)
+                .onSuccess {
+                    _state.value = _state.value.copy(saving = false, user = it, savedMessage = "Profile updated")
+                    onDone()
+                }
+                .onFailure { _state.value = _state.value.copy(saving = false, error = it.message) }
+        }
+    }
+
+    fun exportData(onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch { onResult(authRepository.getUserExport()) }
+    }
+
     fun changePassword(current: String, next: String, onDone: () -> Unit) {
         _state.value = _state.value.copy(saving = true, error = null)
         viewModelScope.launch {

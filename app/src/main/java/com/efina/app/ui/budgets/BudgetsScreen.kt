@@ -40,7 +40,8 @@ import com.efina.app.ui.components.BadgeTone
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BudgetsScreen(
-    viewModel: BudgetsViewModel = hiltViewModel()
+    viewModel: BudgetsViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
@@ -84,7 +85,7 @@ fun BudgetsScreen(
         floatingActionButton = { ScrollToTopFab(listState) },
     ) { padding ->
 
-        WidthCapped(ContentWidth.List) {        when {
+        WidthCapped(ContentWidth.List) { SyncPullToRefresh(syncViewModel) {        when {
             state.loading -> LoadingList(rows = 5, modifier = Modifier.padding(padding).padding(16.dp))
             state.budgets.isEmpty() -> EmptyState(
                 title = "No budgets yet",
@@ -127,7 +128,7 @@ fun BudgetsScreen(
                     )
                 }
             }
-        }
+        } }
     
         }
     }
@@ -327,6 +328,16 @@ private fun BudgetCard(
         pct > 0.85f -> com.efina.app.ui.theme.EfinaSemantic.caution
         else -> MaterialTheme.colorScheme.primary
     }
+    val filled by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = pct.coerceIn(0f, 1f),
+        animationSpec = if (com.efina.app.ui.theme.EfinaMotion.enabled)
+            androidx.compose.animation.core.tween(
+                durationMillis = 900,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            )
+        else androidx.compose.animation.core.tween(durationMillis = 0),
+        label = "budgetCardFill"
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth()
@@ -384,7 +395,7 @@ private fun BudgetCard(
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
-                progress = { pct.coerceIn(0f, 1f) },
+                progress = { filled },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = barColor,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -392,8 +403,8 @@ private fun BudgetCard(
             )
             Spacer(Modifier.height(8.dp))
             Row {
-                Text(
-                    formatMoney(budget.spent),
+                AnimatedMoney(
+                    amount = budget.spent,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

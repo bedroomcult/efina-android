@@ -44,7 +44,8 @@ import com.efina.app.ui.components.BadgeTone
 @Composable
 fun DebtsScreen(
     onNavigateBack: () -> Unit,
-    viewModel: DebtsViewModel = hiltViewModel()
+    viewModel: DebtsViewModel = hiltViewModel(),
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
@@ -55,6 +56,7 @@ fun DebtsScreen(
     var creating by remember { mutableStateOf(false) }
     var paying by remember { mutableStateOf<Debt?>(null) }
     var pendingDelete by remember { mutableStateOf<Debt?>(null) }
+    val deleteManager = remember(viewModel) { PendingDeleteManager { viewModel.delete(it) } }
 
     // A failed save is the one moment a user needs to notice without reading.
     var badge by remember { mutableStateOf<String?>(null) }
@@ -67,7 +69,7 @@ fun DebtsScreen(
     }
 
     Scaffold(
-        snackbarHost = { BadgeToastHost(badge, BadgeTone.Error) { badge = null } },
+        snackbarHost = { Box { BadgeToastHost(badge, BadgeTone.Error) { badge = null }; deleteManager.UndoHost() } },
         topBar = {
             TopAppBar(
                 title = { Text("Debts", style = EfinaType.titleLargeEmphasized) },
@@ -86,7 +88,7 @@ fun DebtsScreen(
         floatingActionButton = { ScrollToTopFab(listState) },
     ) { padding ->
 
-        WidthCapped(ContentWidth.List) {        when {
+        WidthCapped(ContentWidth.List) { SyncPullToRefresh(syncViewModel) {        when {
             state.loading -> LoadingList(rows = 4, modifier = Modifier.padding(padding).padding(16.dp))
             state.debts.isEmpty() -> EmptyState(
                 title = "Nothing tracked",
@@ -118,16 +120,20 @@ fun DebtsScreen(
                         )
                     }
                 }
-                itemsIndexed(state.debts, key = { _, d -> d.id }) { index, debt ->
+                itemsIndexed(state.debts.filter { !deleteManager.isHidden(it.id) }, key = { _, d -> d.id }) { index, debt ->
+                    SwipeUndoRow(
+                        onSwipeDelete = { haptics(Haptic.Confirm); deleteManager.begin(debt.id, debt.name) }
+                    ) {
                     DebtCard(
                         debt = debt,
                         modifier = com.efina.app.ui.theme.revealModifier(index),
                         onPay = { paying = debt },
                         onDelete = { pendingDelete = debt }
                     )
+                    }
                 }
             }
-        }
+        } }
     
         }
     }
@@ -182,7 +188,7 @@ private fun DebtTile(
         Text(label, style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
-        Text(formatMoney(amount), style = EfinaType.amountSmall, color = contentColor)
+        AnimatedMoney(amount = amount, style = EfinaType.amountSmall, color = contentColor)
     }
 }
 
@@ -224,8 +230,18 @@ private fun DebtCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
+            val debtFilled by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = (debt.progress / 100f).coerceIn(0f, 1f),
+                animationSpec = if (com.efina.app.ui.theme.EfinaMotion.enabled)
+                    androidx.compose.animation.core.tween(
+                        durationMillis = 900,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                else androidx.compose.animation.core.tween(durationMillis = 0),
+                label = "debtFill"
+            )
             LinearProgressIndicator(
-                progress = { debt.progress / 100f },
+                progress = { debtFilled },
                 modifier = Modifier.fillMaxWidth().height(6.dp),
                 color = if (debt.isSettled) com.efina.app.ui.theme.EfinaSemantic.safe
                 else MaterialTheme.colorScheme.primary,

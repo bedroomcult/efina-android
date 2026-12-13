@@ -1,5 +1,17 @@
 package com.efina.app.ui.components
 
+import androidx.compose.foundation.layout.fillMaxSize
+
+import androidx.compose.runtime.getValue
+
+import androidx.compose.runtime.collectAsState
+
+import androidx.hilt.navigation.compose.hiltViewModel
+
+import androidx.compose.material3.ExperimentalMaterial3Api
+
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -365,4 +377,23 @@ fun SegmentedRow(
             content = content
         )
     }
+}
+
+/**
+ * Shared pull-to-refresh for every list tab: routes the gesture to the sync
+ * engine (the Room mirror re-emits, so the list updates itself). Home keeps
+ * its own PullToRefreshBox because it also drives loading/error states.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SyncPullToRefresh(
+    syncViewModel: com.efina.app.ui.sync.SyncStatusViewModel = hiltViewModel(),
+    content: @Composable () -> Unit,
+) {
+    val syncState by syncViewModel.state.collectAsState()
+    PullToRefreshBox(
+        isRefreshing = syncState.syncing,
+        onRefresh = { syncViewModel.syncNow() },
+        modifier = Modifier.fillMaxSize(),
+    ) { content() }
 }

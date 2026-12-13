@@ -26,6 +26,14 @@ interface AuthRepository {
     /** Clears the local session immediately, without a network call. */
     fun clearSession()
     fun isLoggedIn(): Boolean
+    suspend fun requestPasswordReset(email: String): Result<Unit>
+    /** After a successful reset the server invalidates every session; caller clears local state. */
+    suspend fun confirmPasswordReset(token: String, password: String): Result<Unit>
+    suspend fun getSessions(): Result<List<DeviceSession>>
+    suspend fun revokeSession(id: String): Result<Unit>
+    suspend fun revokeOtherSessions(): Result<Unit>
+    suspend fun updateProfile(name: String): Result<User>
+    suspend fun getUserExport(): Result<String>
 }
 
 interface AccountRepository {
@@ -74,6 +82,9 @@ interface TransactionRepository {
     suspend fun updateTransaction(id: Long, request: UpdateTransactionRequest): Result<Transaction>
     suspend fun deleteTransaction(id: Long): Result<Unit>
     suspend fun createTransfer(request: CreateTransferRequest): Result<Unit>
+    /** Server-side atomic split; balance unchanged. Direct call, then mirror pull. */
+    suspend fun splitTransaction(id: Long, request: SplitTransactionRequest): Result<Transaction>
+    suspend fun getAnomalies(): Result<AnomalyReport>
 }
 
 data class TransactionPage(
@@ -138,6 +149,11 @@ interface ScheduledRepository {
         flow { emit(getScheduled().getOrDefault(emptyList())) }
     suspend fun createScheduled(request: CreateScheduledRequest): Result<ScheduledTransaction>
     suspend fun deleteScheduled(id: Long): Result<Unit>
+    suspend fun setScheduledActive(id: Long, active: Boolean): Result<Unit>
+    suspend fun confirmScheduled(id: Long): Result<ScheduledActionResult>
+    suspend fun skipScheduled(id: Long): Result<ScheduledActionResult>
+    suspend fun payNowScheduled(id: Long): Result<ScheduledActionResult>
+    suspend fun processScheduled(): Result<ScheduledActionResult>
 }
 
 interface SettingsRepository {
@@ -148,9 +164,17 @@ interface SettingsRepository {
 
 interface InsightsRepository {
     suspend fun getAchievements(): Result<List<Achievement>>
+    suspend fun markAchievementSeen(id: String): Result<Unit>
     suspend fun getLeaderboard(limit: Int = 20): Result<List<LeaderboardEntry>>
-    suspend fun getForecast(): Result<Forecast>
+    suspend fun getForecast(days: Int = 30): Result<Forecast>
     suspend fun getHealthScore(): Result<HealthScore>
+    suspend fun getUserStats(): Result<UserStats>
+    suspend fun getHeatmap(): Result<List<HeatmapDay>>
+    suspend fun getMonthlyStats(months: Int = 6): Result<List<MonthlyStat>>
+    suspend fun getXpHistory(limit: Int = 50): Result<XpHistory>
+    suspend fun getNotifications(limit: Int = 50): Result<List<AppNotification>>
+    suspend fun deleteNotification(id: Long): Result<Unit>
+    suspend fun markAllNotificationsRead(): Result<Unit>
 }
 
 interface FamilyRepository {

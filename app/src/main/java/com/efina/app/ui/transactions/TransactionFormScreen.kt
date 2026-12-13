@@ -63,6 +63,7 @@ import com.efina.app.ui.components.formatMoney
 @Composable
 fun TransactionFormScreen(
     existing: Transaction?,
+    initialMode: String? = null,
     onNavigateBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: TransactionsViewModel = hiltViewModel(),
@@ -74,7 +75,12 @@ fun TransactionFormScreen(
     val categoriesState by categoriesViewModel.state.collectAsState()
 
     val isEdit = existing != null
-    var mode by remember { mutableStateOf(TransactionType.EXPENSE) }
+    var mode by remember {
+        mutableStateOf(
+            if (existing == null && initialMode == "transfer") TransactionType.TRANSFER
+            else existing?.type ?: TransactionType.EXPENSE
+        )
+    }
     var amount by remember(existing?.id) {
         mutableStateOf(existing?.amount?.toString().orEmpty())
     }
@@ -82,6 +88,7 @@ fun TransactionFormScreen(
     var toAccountId by remember(existing?.id) { mutableStateOf<Long?>(null) }
     var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
     var description by remember(existing?.id) { mutableStateOf(existing?.description.orEmpty()) }
+    var mood by remember(existing?.id) { mutableStateOf(existing?.mood) }
     var date by remember(existing?.id) {
         mutableStateOf(existing?.date?.take(10) ?: today())
     }
@@ -306,6 +313,11 @@ fun TransactionFormScreen(
                 }
             }
 
+            if (mode == TransactionType.EXPENSE) {
+                Text("Mood", style = MaterialTheme.typography.labelLarge)
+                MoodPickerChips(selected = mood, onSelect = { mood = it })
+            }
+
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
@@ -363,7 +375,7 @@ fun TransactionFormScreen(
                                     type = existing.type,
                                     description = description.ifBlank { null },
                                     date = normalizeDate(date, time),
-                                    mood = existing.mood
+                                    mood = mood
                                 )
                             ) { haptics(Haptic.Confirm); onSaved() }
                         } else {
@@ -374,7 +386,8 @@ fun TransactionFormScreen(
                                     amount = parsed!!,
                                     type = mode,
                                     description = description.ifBlank { null },
-                                    date = normalizeDate(date, time)
+                                    date = normalizeDate(date, time),
+                                    mood = if (mode == TransactionType.EXPENSE) mood else null
                                 )
                             ) { haptics(Haptic.Confirm); onSaved() }
                         }

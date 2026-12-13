@@ -87,4 +87,50 @@ class NotificationHelper @Inject constructor(
         }
         notificationManager.notify(notificationId, notification)
     }
+
+    // ── Reminders (budget / debt / scheduled) ──────────────────────────
+    // Deduped per (kind,id): re-running the daily check replaces the same
+    // notification instead of stacking a new one. Fired keys persist in
+    // PreferencesManager so a restart does not re-notify everything.
+    // ponytail: no per-entity settings UI — the OS channel toggle is the switch.
+
+    private fun ensureReminderChannel(id: String, name: String, desc: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = desc
+            }
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    private fun canPost(): Boolean = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
+
+    @androidx.annotation.RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    fun notifyReminder(kind: String, entityId: Long, title: String, text: String, deepLink: String, requestCode: Int) {
+        ensureReminderChannel("efina_reminders", "Efina Reminders", "Budget, debt and scheduled reminders")
+        if (!canPost()) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = android.net.Uri.parse(deepLink)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, "efina_reminders")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        val nid = (kind.hashCode() and 0xFFFF) * 100000 + (entityId % 100000).toInt()
+        notificationManager.notify(nid, notification)
+    }
 }

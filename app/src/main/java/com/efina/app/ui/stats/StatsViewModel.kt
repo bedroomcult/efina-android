@@ -42,6 +42,8 @@ data class StatsUiState(
     val leaderboard: List<LeaderboardEntry> = emptyList(),
     val monthlyStats: List<MonthlyStat> = emptyList(),
     val budgetVsActual: List<BudgetVsActual> = emptyList(),
+    val anomalies: AnomalyReport? = null,
+    val forecastDays: Int = 30,
     val error: String? = null,
     val fatalError: Boolean = false,
     val timeRange: TimeRange = TimeRange.Days7,
@@ -52,6 +54,11 @@ data class StatsUiState(
     val net: Double get() = income - expense
     val savingsRate: Float
         get() = if (income <= 0.0) 0f else ((net / income) * 100.0).toFloat()
+}
+
+enum class StatsTab(val label: String) {
+    Balance("Balance flow"), Spending("Spending"), Reports("Reports"),
+    Outlook("Outlook"), Health("Health")
 }
 
 data class CategorySlice(val name: String, val total: Double)
@@ -74,6 +81,7 @@ class StatsViewModel @Inject constructor(
     init { load(TimeRange.Days7) }
 
     fun load(range: TimeRange) {
+        val days = _state.value.forecastDays
         _state.value = _state.value.copy(loading = true, error = null, timeRange = range)
         viewModelScope.launch {
             val (start, end) = range.toDateRange()
@@ -83,7 +91,8 @@ class StatsViewModel @Inject constructor(
                     TransactionFilter(limit = 500, offset = 0, startDate = start, endDate = end)
                 )
             }
-            val forecastJob = async { insightsRepository.getForecast() }
+            val forecastJob = async { insightsRepository.getForecast(days) }
+            val anomaliesJob = async { transactionRepository.getAnomalies() }
             val healthJob = async { insightsRepository.getHealthScore() }
             val achievementsJob = async { insightsRepository.getAchievements() }
             val leaderboardJob = async { insightsRepository.getLeaderboard(10) }
@@ -132,6 +141,7 @@ class StatsViewModel @Inject constructor(
             val leaderboardResult = leaderboardJob.await()
             val monthlyTxResult = monthlyTxJob.await()
             val budgetVsActualResult = budgetVsActualJob.await()
+            val anomaliesResult = anomaliesJob.await()
 
             val monthlyStats = (monthlyTxResult.getOrNull()?.transactions ?: emptyList())
                 .groupBy { it.date.take(7) }
@@ -171,6 +181,8 @@ class StatsViewModel @Inject constructor(
                 achievements = achievementsResult.getOrDefault(emptyList()),
                 leaderboard = leaderboardResult.getOrDefault(emptyList()),
                 monthlyStats = monthlyStats,
+                anomalies = anomaliesResult.getOrNull(),
+                forecastDays = days,
                 budgetVsActual = budgetVsActualResult.getOrDefault(emptyList()),
                 timeRange = range,
                 chartPoints = chartPoints,
@@ -182,6 +194,12 @@ class StatsViewModel @Inject constructor(
                 } else null
             )
         }
+    }
+
+    fun setForecastDays(days: Int) {
+        if (_state.value.forecastDays == days) return
+        _state.value = _state.value.copy(forecastDays = days)
+        load(_state.value.timeRange)
     }
 
     /** Bucket transactions into chart points based on the selected range. */

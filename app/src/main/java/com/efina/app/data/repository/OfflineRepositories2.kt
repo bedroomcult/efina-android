@@ -9,6 +9,7 @@ import com.efina.app.data.local.PendingState
 import com.efina.app.data.local.ScheduledEntity
 import com.efina.app.data.local.toDomain as toDomainEntity
 import com.efina.app.data.remote.dto.toDomain
+import com.efina.app.data.remote.dto.toActionResult
 import com.efina.app.data.local.toEntity
 import com.efina.app.data.remote.api.EfinaApi
 import com.efina.app.data.remote.dto.toDto
@@ -611,4 +612,47 @@ class OfflineScheduledRepository @Inject constructor(
         )
         return Result.success(Unit)
     }
+
+    /** Optimistic flip + queued PUT; works offline. */
+    override suspend fun setScheduledActive(id: Long, active: Boolean): Result<Unit> {
+        if (id < 0) return Result.failure(IllegalStateException("Sync pending changes first"))
+        val existing = db.scheduledDao().byId(id)
+            ?: return Result.failure(IllegalStateException("Scheduled transaction not found"))
+        db.scheduledDao().upsert(existing.copy(isActive = active, pendingState = PendingState.PENDING_UPDATE))
+        queue.enqueue(
+            entity = "scheduled", op = "update", method = "PUT", path = "scheduled/$id",
+            localId = id, serverId = id,
+            payloadJson = offlineJson.encodeToString(
+                com.efina.app.data.remote.dto.UpdateScheduledRequestDto.serializer(),
+                com.efina.app.data.remote.dto.UpdateScheduledRequestDto(is_active = if (active) 1 else 0),
+            ),
+            baseSyncSeq = existing.syncSeq,
+        )
+        return Result.success(Unit)
+    }
+
+    // Server actions mutate balance (+ may delete the row): direct call + mirror pull.
+    // ponytail: online-only; offline queueing would need API idempotency keys.
+    override suspend fun confirmScheduled(id: Long) =
+        scheduledAction(id) { api.confirmScheduled(it) }
+
+    override suspend fun skipScheduled(id: Long) =
+        scheduledAction(id) { api.skipScheduled(it) }
+
+    override suspend fun payNowScheduled(id: Long) =
+        scheduledAction(id) { api.payNowScheduled(it) }
+
+    override suspend fun processScheduled(): Result<com.efina.app.domain.model.ScheduledActionResult> =
+        safeCall { api.processScheduled() }.map { it.toActionResult() }.also { if (it.isSuccess) { getScheduled(); emitScheduled() } }
+
+    private suspend fun scheduledAction(
+        id: Long,
+        call: suspend (Long) -> retrofit2.Response<com.efina.app.data.remote.dto.ScheduledActionResultDto>,
+    ): Result<com.efina.app.domain.model.ScheduledActionResult> {
+        if (id < 0) return Result.failure(IllegalStateException("Sync pending changes first"))
+        return safeCall { call(id) }.map { it.toActionResult() }.also { if (it.isSuccess) { getScheduled(); emitScheduled() } }
+    }
+
+    private fun emitScheduled() =
+        com.efina.app.data.remote.DataEvents.emit(com.efina.app.data.remote.DataEvents.Domain.SCHEDULED)
 }

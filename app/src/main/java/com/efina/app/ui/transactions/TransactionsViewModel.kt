@@ -167,6 +167,15 @@ class TransactionsViewModel @Inject constructor(
         }
     }
 
+    fun split(id: Long, request: SplitTransactionRequest, onDone: () -> Unit) {
+        _state.value = _state.value.copy(saving = true, error = null)
+        viewModelScope.launch {
+            repository.splitTransaction(id, request)
+                .onSuccess { _state.value = _state.value.copy(saving = false); onDone() }
+                .onFailure { _state.value = _state.value.copy(saving = false, error = it.message) }
+        }
+    }
+
     fun transfer(request: CreateTransferRequest, onDone: () -> Unit) {
         _state.value = _state.value.copy(saving = true, error = null)
         viewModelScope.launch {

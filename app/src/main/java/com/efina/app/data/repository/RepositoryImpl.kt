@@ -154,6 +154,31 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override fun isLoggedIn(): Boolean = tokenManager.isLoggedIn()
+
+    override suspend fun requestPasswordReset(email: String): Result<Unit> =
+        safeCall { api.requestPasswordReset(ForgotPasswordRequestDto(email.trim())) }.map { }
+
+    override suspend fun confirmPasswordReset(token: String, password: String): Result<Unit> =
+        safeCall { api.confirmPasswordReset(ResetPasswordConfirmRequestDto(token.trim(), password)) }.map { }
+
+    override suspend fun getSessions(): Result<List<DeviceSession>> =
+        safeCall { api.getSessions() }.map { list ->
+            list.map { DeviceSession(it.id, it.device_info, it.ip_address, it.last_active, it.created_at, it.is_current == 1) }
+        }
+
+    override suspend fun revokeSession(id: String): Result<Unit> =
+        safeCall { api.revokeSession(id = id) }.map { }
+
+    override suspend fun revokeOtherSessions(): Result<Unit> =
+        safeCall { api.revokeSession(allOther = true) }.map { }
+
+    override suspend fun updateProfile(name: String): Result<User> =
+        safeCall { api.updateUser(UpdateUserRequestDto(name = name.trim())) }
+            .map { it.toDomain() }
+            .onSuccess { userState.value = it }
+
+    override suspend fun getUserExport(): Result<String> =
+        safeCall { api.getUserExport() }.map { Json.encodeToString(UserExportDto.serializer(), it) }
 }
 
 @Singleton
@@ -193,8 +218,8 @@ class InsightsRepositoryImpl @Inject constructor(
         safeCall { api.getLeaderboard(limit = limit) }
             .map { page -> page.leaderboard.map { it.toDomain() } }
 
-    override suspend fun getForecast(): Result<Forecast> =
-        safeCall { api.getForecast() }.map { dto ->
+    override suspend fun getForecast(days: Int): Result<Forecast> =
+        safeCall { api.getForecast(days.coerceIn(30, 90)) }.map { dto ->
             Forecast(
                 points = dto.forecast.map {
                     ForecastPoint(it.date, it.projectedBalance)
@@ -202,6 +227,45 @@ class InsightsRepositoryImpl @Inject constructor(
                 averageMonthlyExpense = dto.average_monthly_expense
             )
         }
+
+    override suspend fun markAchievementSeen(id: String): Result<Unit> =
+        safeCall { api.markAchievementSeen(id) }.map { }
+
+    override suspend fun getUserStats(): Result<UserStats> =
+        safeCall { api.getUserStats() }.map { r ->
+            val s = r.stats
+            UserStats(
+                activeStreak = s.active_streak, totalTransactions = s.total_transactions,
+                lastTransactionDate = s.last_transaction_date, role = s.role, createdAt = s.created_at,
+                xp = s.xp, level = s.level, tier = s.tier, xpToNextLevel = s.xp_to_next_level,
+                xpProgressPercent = s.xp_progress_percent
+            )
+        }
+
+    override suspend fun getHeatmap(): Result<List<HeatmapDay>> =
+        safeCall { api.getHeatmap() }.map { r -> r.data.map { HeatmapDay(it.date, it.count, it.total) } }
+
+    override suspend fun getMonthlyStats(months: Int): Result<List<MonthlyStat>> =
+        safeCall { api.getMonthlyStats(months) }.map { r ->
+            r.monthlyStats.map { MonthlyStat(it.month, it.income, it.expense, it.net) }
+        }
+
+    override suspend fun getXpHistory(limit: Int): Result<XpHistory> =
+        safeCall { api.getXpHistory(limit) }.map { dto ->
+            XpHistory(
+                entries = dto.history.map { XpHistoryEntry(it.id, it.amount, it.source, it.source_id, it.created_at) },
+                total = dto.total, totalXp = dto.totalXp
+            )
+        }
+
+    override suspend fun getNotifications(limit: Int): Result<List<AppNotification>> =
+        safeCall { api.getNotifications(limit = limit) }.map { list -> list.map { it.toDomain() } }
+
+    override suspend fun deleteNotification(id: Long): Result<Unit> =
+        safeCall { api.deleteNotification(id) }.map { }
+
+    override suspend fun markAllNotificationsRead(): Result<Unit> =
+        safeCall { api.markAllNotificationsRead() }.map { }
 
     override suspend fun getHealthScore(): Result<HealthScore> =
         safeCall { api.getHealthScore() }.map { dto ->

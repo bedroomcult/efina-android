@@ -15,6 +15,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.efina.app.domain.model.Transaction
 import com.efina.app.domain.model.TransactionType
 import com.efina.app.ui.components.*
+import com.efina.app.ui.components.BindDockToList
 import com.efina.app.ui.theme.EfinaCorners
 import com.efina.app.ui.theme.EfinaSemantic
 import com.efina.app.ui.theme.EfinaType
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -48,10 +50,12 @@ fun HomeScreen(
     onNavigateToGoals: () -> Unit,
     onNavigateToStatistics: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToNotifications: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
+    BindDockToList(listState)
     // Marks this screen as having played its entrance, so returning to the tab
     // does not replay the staggered reveal.
     RevealLatch.currentScreen = "home"
@@ -61,6 +65,15 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("efina", style = EfinaType.titleLargeEmphasized) },
                 actions = {
+                    IconButton(onClick = onNavigateToNotifications) {
+                        BadgedBox(badge = {
+                            if (state.unreadNotifications > 0) {
+                                Badge { Text(state.unreadNotifications.toString()) }
+                            }
+                        }) {
+                            Icon(Icons.Default.Notifications, contentDescription = "Notifications")
+                        }
+                    }
                     TextButton(onClick = onNavigateToSettings) { Text("Settings") }
                 }
             )
@@ -97,6 +110,7 @@ fun HomeScreen(
             } else {
                 val data = state.data
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {

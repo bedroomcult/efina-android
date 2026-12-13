@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_transaction"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_new_transaction"
+        android:shortcutLongLabel="@string/shortcut_new_transaction_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.efina.app"
+            android:targetClass="com.efina.app.MainActivity">
+            <data android:scheme="efina" android:host="app" android:path="/new" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_transfer"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_new_transfer"
+        android:shortcutLongLabel="@string/shortcut_new_transfer_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.efina.app"
+            android:targetClass="com.efina.app.MainActivity">
+            <data android:scheme="efina" android:host="app" android:path="/transfer" />
+        </intent>
+    </shortcut>
+</shortcuts>

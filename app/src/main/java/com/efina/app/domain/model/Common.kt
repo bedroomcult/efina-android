@@ -86,8 +86,66 @@ data class ScheduledTransaction(
     val description: String?,
     val frequency: String,
     val nextDate: String?,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val isRecurring: Boolean = true,
+    val requiresConfirmation: Boolean = false,
+    val intervalValue: Int = 1
 )
+
+/** Full gamification profile from GET user/stats. */
+data class UserStats(
+    val activeStreak: Int,
+    val totalTransactions: Int,
+    val lastTransactionDate: String?,
+    val role: String?,
+    val createdAt: String?,
+    val xp: Int,
+    val level: Int,
+    val tier: String?,
+    val xpToNextLevel: Int,
+    val xpProgressPercent: Int
+)
+
+data class DeviceSession(
+    val id: String,
+    val deviceInfo: String?,
+    val ipAddress: String?,
+    val lastActive: String?,
+    val createdAt: String?,
+    val isCurrent: Boolean
+)
+
+data class HeatmapDay(val date: String, val count: Int, val total: Double)
+
+data class XpHistoryEntry(val id: Long, val amount: Int, val source: String?, val sourceId: String?, val createdAt: String?)
+data class XpHistory(val entries: List<XpHistoryEntry>, val total: Int, val totalXp: Int)
+
+data class SplitTransactionRequest(
+    val splitAmount: Double,
+    val categoryId: Long? = null,
+    val description: String? = null,
+    val date: String,
+    val mood: String? = null
+)
+
+// Reply from scheduled confirm/skip/pay-now/process (functions/api/scheduled/*).
+data class ScheduledActionResult(
+    val success: Boolean = true,
+    val message: String? = null,
+    val processed: Int? = null,
+    val pendingConfirmation: Int? = null
+)
+
+/** Shared anomaly row for transactions/anomalies categories + outliers. */
+data class AnomalyReport(
+    val categories: List<AnomalyCategory>,
+    val outliers: List<AnomalyOutlier>,
+    val thisMonth: Double,
+    val lastMonth: Double,
+    val diff: Double
+)
+data class AnomalyCategory(val category: String?, val thisMonth: Double, val lastMonth: Double)
+data class AnomalyOutlier(val amount: Double, val description: String?, val category: String?)
 
 data class CreateScheduledRequest(
     val accountId: Long,

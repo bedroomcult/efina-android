@@ -98,6 +98,20 @@ class PreferencesManager @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_UPDATE_NOTIFICATIONS] = enabled }
     }
     
+    /** Keys of reminders already posted today, e.g. "budget:12:2026-12-13". */
+    val firedReminders: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[KEY_FIRED_REMINDERS] ?: emptySet()
+    }
+
+    suspend fun addFiredReminder(key: String) {
+        dataStore.edit { prefs ->
+            val next = (prefs[KEY_FIRED_REMINDERS] ?: emptySet()) + key
+            prefs[KEY_FIRED_REMINDERS] = next.filter { it.endsWith(todayKey()) }.toSet()
+        }
+    }
+
+    private fun todayKey(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
     suspend fun setLastNotifiedVersion(version: String) {
         dataStore.edit { prefs -> prefs[KEY_LAST_NOTIFIED_VERSION] = version }
     }
@@ -113,5 +127,6 @@ class PreferencesManager @Inject constructor(
 
 private val KEY_OFFLINE_SYNC_ENABLED = booleanPreferencesKey("offline_sync_enabled")
         private val KEY_LAST_NOTIFIED_VERSION = stringPreferencesKey(Constants.PREFS_LAST_NOTIFIED_VERSION)
+        private val KEY_FIRED_REMINDERS = stringSetPreferencesKey("fired_reminders")
     }
 }
